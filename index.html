@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Koch Snowflake (2D & 3D)</title>
+        <style>
+            canvas {
+                display: block;
+                margin: 40px auto;
+                background: white;
+                border: 1px solid black;
+                width: 600px;
+                height: 400px;
+            }
+            .controls {
+                text-align: center;
+                margin-top: 30px;
+            }
+        </style>
+    </head>
+    <body>
+        <canvas id="canvas"></canvas>
+        <div class="controls">
+            <label for="iterations">Iterations: </label>
+            <input type="range" id="iterations" min="0" max="5" value="0" />
+            <span id="iteration-value">0</span>
+            <br />
+            <button id="toggle-mode">Switch to 3D</button>
+        </div>
+
+        <script src="./src/koch-fractal-engine.js"></script>
+
+        <script>
+            const canvas = document.getElementById("canvas");
+            const gl = canvas.getContext("webgl");
+            if (!gl) {
+                alert("WebGL not supported!");
+            }
+
+            function resizeCanvas() {
+                canvas.width = 600;
+                canvas.height = 400;
+                gl.viewport(0, 0, canvas.width, canvas.height);
+            }
+
+            const vertexShaderSource = `
+        attribute vec3 position;
+        uniform float aspect;
+
+        void main() {
+          gl_Position = vec4(position.x / aspect, position.y, position.z, 1.0);
+        }
+      `;
+            const fragmentShaderSource = `
+        precision mediump float;
+        void main() {
+          gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); /* black lines */
+        }
+      `;
+
+            function createShader(gl, type, source) {
+                const shader = gl.createShader(type);
+                gl.shaderSource(shader, source);
+                gl.compileShader(shader);
+                if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+                    console.error(gl.getShaderInfoLog(shader));
+                    gl.deleteShader(shader);
+                    return null;
+                }
+                return shader;
+            }
+
+            const vertexShader = createShader(
+                gl,
+                gl.VERTEX_SHADER,
+                vertexShaderSource
+            );
+            const fragmentShader = createShader(
+                gl,
+                gl.FRAGMENT_SHADER,
+                fragmentShaderSource
+            );
+
+            const program = gl.createProgram();
+            gl.attachShader(program, vertexShader);
+            gl.attachShader(program, fragmentShader);
+            gl.linkProgram(program);
+            if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+                console.error(gl.getProgramInfoLog(program));
+            }
+            gl.useProgram(program);
+
+            const positionBuffer = gl.createBuffer();
+            gl.bindBuffer(gl.ARRAY_BUFFER, positionBuffer);
+
+            const positionLocation = gl.getAttribLocation(program, "position");
+            gl.enableVertexAttribArray(positionLocation);
+            gl.vertexAttribPointer(positionLocation, 3, gl.FLOAT, false, 0, 0);
+
+            const aspectLocation = gl.getUniformLocation(program, "aspect");
+
+            function updateAspectRatio() {
+                const aspect = canvas.width / canvas.height;
+                gl.uniform1f(aspectLocation, aspect);
+            }
+
+            //-----------------------------------
+            // Render
+            //-----------------------------------
+            let mode = "2D";
+            let iterations = 0;
+
+            function generateFractal() {
+                if (mode === "2D") {
+                    let verts = initialize2DGeometry();
+                    for (let i = 0; i < iterations; i++) {
+                        verts = koch2D(verts);
+                    }
+                    return verts.flat();
+                } else {
+                    let faces = initialize3DGeometry();
+                    for (let i = 0; i < iterations; i++) {
+                        faces = koch3D(faces);
+                    }
+                    const edges = facesToEdges(faces);
+                    return edges.flat();
+                }
+            }
+
+            function render() {
+                const vertices = generateFractal();
+
+                gl.bufferData(
+                    gl.ARRAY_BUFFER,
+                    new Float32Array(vertices),
+                    gl.STATIC_DRAW
+                );
+
+                gl.clearColor(1, 1, 1, 1);
+                gl.clear(gl.COLOR_BUFFER_BIT);
+
+                if (mode === "2D") {
+                    gl.drawArrays(gl.LINE_STRIP, 0, vertices.length / 3);
+                } else {
+                    gl.drawArrays(gl.LINES, 0, vertices.length / 3);
+                }
+            }
+
+            document
+                .getElementById("iterations")
+                .addEventListener("input", (e) => {
+                    iterations = parseInt(e.target.value, 10);
+                    document.getElementById("iteration-value").textContent =
+                        iterations;
+                    render();
+                });
+
+            document
+                .getElementById("toggle-mode")
+                .addEventListener("click", () => {
+                    mode = mode === "2D" ? "3D" : "2D";
+                    document.getElementById("toggle-mode").textContent =
+                        mode === "2D" ? "Switch to 3D" : "Switch to 2D";
+                    render();
+                });
+
+            window.addEventListener("resize", () => {
+                resizeCanvas();
+                updateAspectRatio();
+                render();
+            });
+
+            resizeCanvas();
+            updateAspectRatio();
+            render();
+        </script>
+    </body>
+</html>
